@@ -1,0 +1,17 @@
+{
+  "lib_path": "/userdata/joyin/walk_policy/lib",
+  "ros_node_name": "m1_walk_policy",
+  "enable_intra_process_comms": 0,
+  "enable_multi_thread": 0,
+  "plugins": [{
+    "name": "_walk_policy",
+    "biz_config": {
+      "role": "worker",
+      "policy_config_path": "/userdata/joyin/walk_policy/model/mini_m5_deploy.json",
+      "core_config_path": "/private/hw/control/miniBotMotionCoreParam.json",
+      "offset_config_path": "/private/hw/control/offset.json",
+      "command_source": "joy"
+    },
+    "log_config": {"max_byte": 5242880, "file_num": 2, "level": 2}
+  }]
+}

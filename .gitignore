@@ -1,0 +1,51 @@
+# Build outputs.
+build/
+/build-host/
+/build-arm64/
+install/
+build_x5/
+install_x5/
+log/
+*.o
+*.a
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# Local editor and temporary files.
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.marscode/
+*.log
+*.tmp
+*.bak
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+
+# Per-robot calibration and generated deployment bundles.
+.local/
+dist/
+/userdata-host-pack/
+/training/
+
+# Model weights, conversion samples and recordings are local inputs/outputs.
+*.pt
+*.pth
+*.onnx
+*.bin
+*.npy
+*.npz
+*.f32
+*.db3
+*.mcap
+*.tar.gz
+!/m1-edu-example-policy.tar.gz
+!/userdata-host-pack.tar.gz
+.venv-export/
+.venv/

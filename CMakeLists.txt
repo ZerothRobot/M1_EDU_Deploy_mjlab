@@ -1,0 +1,47 @@
+cmake_minimum_required(VERSION 3.16)
+project(m1_policy LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(core_sources src/walk_cycle.cpp src/onnx_policy.cpp src/cpu_network.cpp src/policy_load.cpp)
+set(fingerprint "")
+foreach(f IN ITEMS CMakeLists.txt ${core_sources} include/m1_policy.h src/walk_cycle.h)
+  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${f}" digest)
+  string(APPEND fingerprint "${f}:${digest}\n")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${f}")
+endforeach()
+string(SHA256 MINI_SOURCE_FINGERPRINT "${fingerprint}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" MINI_BUILD_ID LIMIT_COUNT 1)
+set(generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(GENERATE OUTPUT "${generated}/build_version.h" CONTENT
+"#pragma once
+namespace mini_m5 {
+inline constexpr const char* kBuildId = \"${MINI_BUILD_ID}\";
+inline constexpr const char* kSourceFingerprint = \"${MINI_SOURCE_FINGERPRINT}\";
+}
+")
+file(WRITE "${CMAKE_BINARY_DIR}/walk-build.json" "{\"build\":\"${MINI_BUILD_ID}\",\"source_fingerprint\":\"${MINI_SOURCE_FINGERPRINT}\",\"processor\":\"${CMAKE_SYSTEM_PROCESSOR}\"}\n")
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_path(JSON_INCLUDE_DIR nlohmann/json.hpp)
+if(ONNXRUNTIME_ROOT)
+  get_filename_component(ONNXRUNTIME_ROOT "${ONNXRUNTIME_ROOT}" ABSOLUTE
+                         BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+if(NOT JSON_INCLUDE_DIR OR NOT EXISTS "${ONNXRUNTIME_ROOT}/include/onnxruntime_cxx_api.h")
+  message(FATAL_ERROR "Install nlohmann/json and set ONNXRUNTIME_ROOT to the target CPU SDK")
+endif()
+add_library(m1_policy SHARED ${core_sources})
+target_include_directories(m1_policy PUBLIC include PRIVATE ${generated} ${JSON_INCLUDE_DIR} "${ONNXRUNTIME_ROOT}/include")
+target_link_libraries(m1_policy PRIVATE OpenSSL::Crypto "${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so")
+set_target_properties(m1_policy PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+configure_file("${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so.1" "${CMAKE_BINARY_DIR}/libonnxruntime.so.1" COPYONLY)
+configure_file("${ONNXRUNTIME_ROOT}/LICENSE" "${CMAKE_BINARY_DIR}/onnxruntime.LICENSE" COPYONLY)
+add_executable(m1_example examples/step.c)
+target_link_libraries(m1_example PRIVATE m1_policy)
+set_target_properties(m1_example PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+if(CMAKE_CROSSCOMPILING)
+  target_link_options(m1_example PRIVATE "LINKER:-rpath-link,$<TARGET_FILE_DIR:OpenSSL::Crypto>" "LINKER:-rpath-link,${CMAKE_BINARY_DIR}")
+endif()
+# Keep the shared library boundary independent of the compiler's C++ ABI.
+file(WRITE "${generated}/exports.map" "{ global: m1_policy_*; local: *; };\n")
+target_link_options(m1_policy PRIVATE "LINKER:--version-script=${generated}/exports.map")

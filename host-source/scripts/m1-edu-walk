@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -eo pipefail
+# The firmware boot slot already has the environment used by the other plugman processes.
+if [[ ${1:-} != boot && -r /etc/profile.d/environment.sh ]]; then
+    source /etc/profile.d/environment.sh
+fi
+host=$(cd -- "$(dirname -- "$0")/../lib/m1_edu_walk_host" && pwd -P)
+case "${1:-}" in
+    start) action=install-abi ;;
+    boot) action=boot-abi ;;
+    status) action=abi-status ;;
+    stop) action=stop-abi ;;
+    bundle-format|host-safety-mode|policy-dir) action=$1 ;;
+    pid|kp) exec /usr/bin/python3 "$host/walk_trial.py" "$@" ;;
+    *) echo "Usage: m1-edu-walk {boot|start|status|stop|pid|host-safety-mode}" >&2; exit 2 ;;
+esac
+exec /usr/bin/python3 "$host/walk_trial.py" "$action"

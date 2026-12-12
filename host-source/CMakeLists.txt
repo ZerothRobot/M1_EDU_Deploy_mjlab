@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.16)
+project(mini_deploy LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(core_sources src/walk_cycle.cpp src/onnx_policy.cpp
+                 src/cpu_network.cpp src/policy_load.cpp)
+set(plugin_sources src/walk_plugin.cpp)
+set(fingerprint "")
+foreach(f IN ITEMS CMakeLists.txt ${core_sources} ${plugin_sources} src/walk_cycle.h src/m1_policy.h)
+  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${f}" digest)
+  string(APPEND fingerprint "${f}:${digest}\n")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${f}")
+endforeach()
+string(SHA256 MINI_SOURCE_FINGERPRINT "${fingerprint}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" MINI_BUILD_ID LIMIT_COUNT 1)
+set(generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(GENERATE OUTPUT "${generated}/build_version.h" CONTENT
+"#pragma once
+namespace mini_m5 {
+inline constexpr const char* kBuildId = \"${MINI_BUILD_ID}\";
+inline constexpr const char* kSourceFingerprint = \"${MINI_SOURCE_FINGERPRINT}\";
+}
+")
+# Older out-of-tree replay probes include these names. Their API now lives in walk_cycle.h.
+foreach(header IN ITEMS walk_state onnx_policy tilt_shadow deployment_contract policy_network)
+  file(GENERATE OUTPUT "${generated}/${header}.h" CONTENT "#pragma once\n#include \"walk_cycle.h\"\n")
+endforeach()
+file(WRITE "${CMAKE_BINARY_DIR}/walk-build.json" "{\"build\":\"${MINI_BUILD_ID}\",\"source_fingerprint\":\"${MINI_SOURCE_FINGERPRINT}\",\"processor\":\"${CMAKE_SYSTEM_PROCESSOR}\"}\n")
+find_package(Eigen3 REQUIRED)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+list(PREPEND CMAKE_PREFIX_PATH "${JOYIN_PATH}")
+find_package(ament_cmake REQUIRED)
+foreach(pkg rcl rclcpp std_msgs sensor_msgs geometry_msgs hardware plan)
+  find_package(${pkg} REQUIRED)
+endforeach()
+add_library(walk_core STATIC ${core_sources})
+target_include_directories(walk_core PUBLIC src "${generated}" "${JOYIN_PATH}/include/thirdparty" "${ONNXRUNTIME_ROOT}/include")
+target_link_libraries(walk_core PUBLIC Eigen3::Eigen OpenSSL::Crypto "${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so")
+add_library(_walk_policy SHARED ${plugin_sources})
+target_include_directories(_walk_policy PRIVATE "${JOYIN_PATH}/include")
+target_link_libraries(_walk_policy walk_core ${CMAKE_DL_LIBS})
+ament_target_dependencies(_walk_policy rcl rclcpp std_msgs sensor_msgs geometry_msgs hardware plan)
+configure_file("${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so.1" "${CMAKE_BINARY_DIR}/libonnxruntime.so.1" COPYONLY)
+configure_file("${ONNXRUNTIME_ROOT}/LICENSE" "${CMAKE_BINARY_DIR}/onnxruntime.LICENSE" COPYONLY)
+set_target_properties(_walk_policy PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
